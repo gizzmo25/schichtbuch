@@ -81,6 +81,12 @@ Der eingefügte Text wird nicht gespeichert.
 - **Zuordnung:** „nach Einsatzdatum“ zählt eine Schicht zum Jahr, in dem sie stattfand. „nach Auszahlung“ zählt sie zum Jahr ihres Auszahldatums, so wie es auf dem Lohnausweis erscheint (zum Beispiel wird ein Einsatz im Dezember mit Auszahlung im Januar dem neuen Jahr zugerechnet). Die Wahl wird gespeichert.
 - **PDF:** „Als PDF“ im Log (angezeigte Lohnperiode mit allen Schichten) und unter Jahre (alle Jahre mit Perioden). Am Computer öffnet sich das PDF in einem neuen Tab, auf dem Handy wird es heruntergeladen und lässt sich über die Download-Meldung öffnen.
 
+## Brutto/Netto und Beträge verbergen
+
+- **Brutto / Netto:** Umschalter oben in der App. Netto rechnet: Brutto (Stunden × Satz) plus Zuschläge, davon die Abzüge in Prozent. Die Sätze stehen unter **Einstellungen → Lohnabzüge**; voreingestellt sind AHV/IV/EO 5.3 % und ALV 1.1 % (Arbeitnehmeranteile 2026). Zuschläge wie die Ferienentschädigung sowie NBU, Pensionskasse oder Quellensteuer nach der eigenen Lohnabrechnung ergänzen. Das Ergebnis ist eine Schätzung, keine Lohnabrechnung.
+- **Auge-Symbol:** verbirgt alle Frankenbeträge als „CHF ***“, auch Stundensätze und PDFs. Stunden und Daten bleiben sichtbar.
+- Beide Schalter gelten pro Gerät und bleiben nach dem Neuladen erhalten.
+
 ## Betriebshinweise
 
 - **Pausierung:** Supabase pausiert Gratis-Projekte bei zu wenig Datenbankaktivität über 7 Tage. Regelmässige Nutzung oder der

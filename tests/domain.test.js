@@ -89,7 +89,8 @@ test("normalizeShift: Altformat v1 und DB-Zeitformat", () => {
 test("normalizeSettings faellt auf Standardwerte zurueck", () => {
   assert.deepEqual(D.normalizeSettings(null), D.defaultSettings());
   const s = D.normalizeSettings({ currency: "EUR", defaultBreak: 30, shiftTypes: [{ label: "X", rate: 30 }, { label: "", rate: 1 }] });
-  assert.deepEqual(s, { currency: "EUR", defaultBreak: 30, shiftTypes: [{ label: "X", rate: 30 }], periodStartDay: 1, payDay: 10, yearBasis: "work" });
+  assert.deepEqual(s, { currency: "EUR", defaultBreak: 30, shiftTypes: [{ label: "X", rate: 30 }], periodStartDay: 1, payDay: 10, yearBasis: "work",
+    payroll: { additions: [], deductions: [{ label: "AHV/IV/EO", pct: 5.3 }, { label: "ALV", pct: 1.1 }] } });
   assert.equal(D.normalizeSettings({ yearBasis: "pay" }).yearBasis, "pay");
   assert.equal(D.normalizeSettings({ yearBasis: "x" }).yearBasis, "work");
   const t = D.normalizeSettings({ periodStartDay: 11, payDay: 0 });
@@ -128,4 +129,19 @@ test("yearOverview: Jahre nach Einsatz- oder Auszahldatum, Perioden, geleistet/o
 
   assert.equal(D.yearOverview(shifts, { ...base, yearBasis: "pay", payDay: 0 }, now).basis, "work");
   assert.deepEqual(D.yearOverview([], base, now).years, []);
+});
+
+test("netOf: Zuschlaege und Abzuege wie auf der Lohnabrechnung", () => {
+  const std = D.defaultSettings().payroll;
+  assert.equal(D.netOf(1000, std), 936);                                  // 1000 - 5.3 % - 1.1 %
+  const withHoliday = { additions: [{ label: "Ferien", pct: 8.33 }], deductions: std.deductions };
+  assert.equal(D.netOf(1000, withHoliday), 1013.97);                      // 1083.30 x 0.936 = 1013.9688
+  assert.equal(D.netOf(1000, { additions: [], deductions: [] }), 1000);
+  assert.equal(D.netOf(0, std), 0);
+});
+
+test("normalizeSettings: payroll bereinigt, leer bleibt leer, fehlt -> Standard", () => {
+  const p = D.normalizeSettings({ payroll: { additions: [{ label: "Ferien", pct: "8.33" }, { label: "", pct: 1 }], deductions: [{ label: "NBU", pct: 150 }] } }).payroll;
+  assert.deepEqual(p, { additions: [{ label: "Ferien", pct: 8.33 }], deductions: [] });
+  assert.deepEqual(D.normalizeSettings({}).payroll, D.defaultSettings().payroll);
 });

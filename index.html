@@ -32,6 +32,16 @@
   .monthnav .label{font-family:var(--mono);font-weight:600}
   .paylabel{display:block;font-size:.72rem;font-weight:400;color:var(--muted);margin-top:3px}
   .paylabel:empty{display:none}
+  .viewbar{display:grid;grid-template-columns:1fr 44px;gap:8px;margin:-6px 0 16px}
+  .viewbar .seg{margin:0}
+  .seg-sm button{min-height:36px;padding:7px 6px}
+  .maskbtn{height:46px}
+  .maskbtn .eye-closed{display:none}
+  .maskbtn[aria-pressed="true"]{color:var(--signal);border-color:var(--signal)}
+  .maskbtn[aria-pressed="true"] .eye-open{display:none}
+  .maskbtn[aria-pressed="true"] .eye-closed{display:inline}
+  .pctrow{display:grid;grid-template-columns:1fr 96px 44px;gap:8px;margin-bottom:8px}
+  .pctrow .iconbtn{height:48px}
   .pdfbtn{display:block;margin:-6px 0 14px auto;background:none;border:1px solid var(--line);color:var(--text);border-radius:999px;padding:7px 14px;font-size:.8rem;cursor:pointer;font-family:var(--sans)}
   .pdfbtn:active{background:var(--surface-2)}
   .seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:16px}
@@ -151,6 +161,16 @@
       <h1>Schichtbuch</h1>
       <button class="pill" id="syncState" type="button" title="Jetzt synchronisieren">…</button>
     </header>
+    <div class="viewbar">
+      <div class="seg seg-sm" role="group" aria-label="Beträge anzeigen als">
+        <button type="button" data-amount="gross">Brutto</button>
+        <button type="button" data-amount="net">Netto</button>
+      </div>
+      <button class="iconbtn maskbtn" id="maskBtn" type="button" aria-pressed="false" aria-label="Beträge verbergen" title="Beträge verbergen">
+        <svg class="eye-open" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        <svg class="eye-closed" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7c1.9 0 3.5-.6 4.9-1.4"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+      </button>
+    </div>
 
     <section id="view-log" class="view active">
       <div class="monthnav">
@@ -241,6 +261,15 @@
         <div class="field"><label for="setPayDay">Auszahlung am</label><input id="setPayDay" type="number" inputmode="numeric" min="0" max="28" step="1"></div>
       </div>
       <p class="hint" style="margin-top:-4px">Tag 1 = Kalendermonat. Bei z. B. 11 läuft eine Periode vom 11. bis zum 10. des Folgemonats. Angezeigt wird als Auszahlung der erste Auszahltag am oder nach dem Periodenende; 0 blendet ihn aus.</p>
+      <h2>Lohnabzüge (Netto-Ansicht)</h2>
+      <p class="hint" style="margin-top:0">Sätze in Prozent, am besten von deiner Lohnabrechnung übernehmen. Zuschläge erhöhen den Grundlohn (z. B. Ferienentschädigung 8.33 % bei 4 Wochen, 10.64 % bei 5 Wochen), Abzüge werden auf den Lohn inkl. Zuschlägen gerechnet.</p>
+      <div class="field" style="margin-bottom:6px"><label>Zuschläge</label></div>
+      <div id="addList"></div>
+      <button class="linkbtn" id="addAddition" type="button">+ Zuschlag hinzufügen</button>
+      <div class="field" style="margin:10px 0 6px"><label>Abzüge</label></div>
+      <div id="dedList"></div>
+      <button class="linkbtn" id="addDeduction" type="button">+ Abzug hinzufügen</button>
+      <p class="hint" id="netHint"></p>
       <button class="btn primary" id="saveSettings">Einstellungen speichern</button>
 
       <h2>Export &amp; Backup</h2>

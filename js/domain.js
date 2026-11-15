@@ -23,7 +23,11 @@
   /** @typedef {{defaultBreak: number, currency: string, shiftTypes: ShiftType[], periodStartDay: number, payDay: number}} Settings
    *  periodStartDay: Tag, an dem die Lohnperiode beginnt (1 = Kalendermonat, max. 28)
    *  payDay:         Auszahltag (1-28); 0 = keine Anzeige
-   *  yearBasis:      "work" = Jahr des Einsatzes, "pay" = Jahr der Auszahlung */
+   *  yearBasis:      "work" = Jahr des Einsatzes, "pay" = Jahr der Auszahlung
+   *  payroll:        {additions, deductions}: Prozentsaetze fuer die Netto-Sicht
+   *                  additions  = Zuschlaege auf den Grundlohn (z. B. Ferienentschaedigung)
+   *                  deductions = Abzuege vom Bruttolohn inkl. Zuschlaegen (z. B. AHV/IV/EO) */
+  /** @typedef {{label: string, pct: number}} PayrollItem */
 
   const RE_DATE = /^\d{4}-\d{2}-\d{2}$/;
   const RE_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -38,6 +42,13 @@
       periodStartDay: 1,
       payDay: 10,
       yearBasis: "work",
+      payroll: {
+        additions: [],
+        deductions: [
+          { label: "AHV/IV/EO", pct: 5.3 },
+          { label: "ALV", pct: 1.1 },
+        ],
+      },
       shiftTypes: [
         { label: "ServX", rate: 26 },
         { label: "Basic", rate: 27 },
@@ -282,6 +293,29 @@
   /** Fachlicher Schluessel zur Duplikaterkennung beim Import. */
   const naturalKey = (s) => s.date + "|" + s.start + "|" + s.end;
 
+  /** Prozentlisten bereinigen; fehlt der Block ganz, gelten die Standardwerte. */
+  function normalizePayroll(raw, fallback) {
+    if (!raw || typeof raw !== "object") return JSON.parse(JSON.stringify(fallback));
+    const list = (arr) => (Array.isArray(arr) ? arr : [])
+      .map((x) => ({ label: String((x && x.label) || "").trim().slice(0, 60), pct: Number(x && x.pct) }))
+      .filter((x) => x.label && Number.isFinite(x.pct) && x.pct >= 0 && x.pct < 100);
+    return { additions: list(raw.additions), deductions: list(raw.deductions) };
+  }
+
+  /**
+   * Faktor Brutto -> Netto: (1 + Summe Zuschlaege) x (1 - Summe Abzuege).
+   * Abzuege werden auf den Lohn inkl. Zuschlaegen gerechnet, wie auf der Lohnabrechnung.
+   */
+  function netFactor(payroll) {
+    const sum = (arr) => (arr || []).reduce((a, x) => a + x.pct, 0) / 100;
+    return (1 + sum(payroll.additions)) * Math.max(0, 1 - sum(payroll.deductions));
+  }
+
+  /** Nettobetrag zu einem Bruttobetrag (Stunden x Satz), auf Rappen gerundet. */
+  function netOf(gross, payroll) {
+    return round2(gross * netFactor(payroll));
+  }
+
   /** @param {unknown} raw @returns {Settings} */
   function normalizeSettings(raw) {
     const d = defaultSettings();
@@ -303,6 +337,7 @@
       periodStartDay: dayIn(raw.periodStartDay, 1, d.periodStartDay),
       payDay: raw.payDay === undefined ? d.payDay : dayIn(raw.payDay, 0, d.payDay),
       yearBasis: raw.yearBasis === "pay" ? "pay" : "work",
+      payroll: normalizePayroll(raw.payroll, d.payroll),
     };
   }
 
@@ -327,6 +362,7 @@
 
   return {
     defaultSettings, toMinutes, todayISO, nowStamp, endStamp, addDays, isValidDate, durationHours, grossOf, isPlanned, monthKey,
+    netFactor, netOf,
     periodOf, shiftPeriodStart, payDateOf, aggregatePeriod, forecastByPeriod, shiftsOfPeriod, yearOverview,
     validateInput, normalizeShift, normalizeSettings,
     isUuid, naturalKey, overlaps, toCsv,

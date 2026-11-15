@@ -17,7 +17,10 @@
 
   /**
    * @typedef {Object} Fmt
-   * @property {(n: number) => string} money
+   * @property {(n: number) => string} money    Verdienst in der gewaehlten Ansicht (brutto/netto)
+   * @property {(n: number) => string} rate     Stundensatz
+   * @property {string} amountLabel             "Brutto" oder "Netto"
+   * @property {string} note                    Fusszeile zur Art der Betraege
    * @property {(n: number) => string} hours
    * @property {(iso: string) => string} date    TT.MM.JJJJ
    * @property {(iso: string) => string} day     Wochentag, TT.MM.
@@ -104,10 +107,10 @@
     doc.autoTable({
       ...tableTheme,
       startY: y,
-      head: [["Datum", "Zeit", "Pause", "Schichtart", "Stunden", "Satz", "Brutto", "Status", "Notiz"]],
+      head: [["Datum", "Zeit", "Pause", "Schichtart", "Stunden", "Satz", fmt.amountLabel, "Status", "Notiz"]],
       body: rows.map((s) => [
         fmt.day(s.date), s.start + "–" + s.end, s.breakMinutes ? s.breakMinutes + " Min." : "", s.type,
-        fmt.hours(D.durationHours(s.start, s.end, s.breakMinutes)), fmt.money(s.rate), fmt.money(D.grossOf(s)),
+        fmt.hours(D.durationHours(s.start, s.end, s.breakMinutes)), fmt.rate(s.rate), fmt.money(D.grossOf(s)),
         D.isPlanned(s, now) ? "geplant" : "geleistet", s.note,
       ]),
       foot: rows.length ? [["Total", "", "", "", fmt.hours(a.hours), "", fmt.money(a.gross), "", ""]] : undefined,
@@ -120,7 +123,7 @@
       doc.setTextColor(...MUTED);
       doc.text("Keine Schichten in dieser Lohnperiode.", MARGIN, doc.lastAutoTable.finalY + 8);
     }
-    footer(doc, "Bruttobeträge, berechnet aus den erfassten Zeiten", fmt.createdAt);
+    footer(doc, fmt.note, fmt.createdAt);
     return doc;
   }
 
@@ -174,7 +177,7 @@
       doc.setTextColor(...MUTED);
       doc.text("Noch keine Schichten erfasst.", MARGIN, doc.lastAutoTable.finalY + 8);
     }
-    footer(doc, "Bruttobeträge, berechnet aus den erfassten Zeiten", fmt.createdAt);
+    footer(doc, fmt.note, fmt.createdAt);
     return doc;
   }
 

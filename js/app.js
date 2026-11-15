@@ -46,7 +46,28 @@
   let cursorStart = null;
 
   /* ---------- Formatierung ---------- */
-  const money = (n) => new Intl.NumberFormat("de-CH", { style: "currency", currency: repo.settings.currency }).format(n);
+  /* ---------- Anzeige: Brutto/Netto und Verbergen (pro Geraet) ---------- */
+  const UI_KEY = "schichtbuch.ui";
+  const ui = (() => {
+    try {
+      const raw = JSON.parse((storage && storage.getItem(UI_KEY)) || "{}");
+      return { amount: raw.amount === "net" ? "net" : "gross", masked: raw.masked === true };
+    } catch (e) {
+      return { amount: "gross", masked: false };
+    }
+  })();
+  function saveUi() {
+    try { if (storage) storage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { log.warn("Anzeige-Einstellung nicht gespeichert", e); }
+  }
+
+  /** Waehrungsbetrag; verborgen als "CHF ***". Fuer Saetze und Rohbetraege. */
+  const money = (n) => {
+    const cur = repo.settings.currency;
+    return ui.masked ? cur + " ***" : new Intl.NumberFormat("de-CH", { style: "currency", currency: cur }).format(n);
+  };
+  /** Verdienst (Brutto = Stunden x Satz) in der gewaehlten Ansicht. */
+  const earn = (gross) => money(ui.amount === "net" ? D.netOf(gross, repo.settings.payroll) : gross);
+  const amountWord = () => (ui.amount === "net" ? "netto" : "brutto");
   const hours = (n) => new Intl.NumberFormat("de-CH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) + " h";
   const monthName = (ym) => new Date(ym + "-01T12:00:00").toLocaleDateString("de-CH", { month: "long", year: "numeric" });
   const dayLabel = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("de-CH", { weekday: "short", day: "2-digit", month: "2-digit" });
@@ -105,9 +126,9 @@
     $("monthLabel").textContent = periodLabel(period);
     $("payLabel").textContent = payLabel(period);
     $("mHours").textContent = hours(a.hours);
-    $("mGross").textContent = money(a.gross);
-    $("mWorked").textContent = money(a.workedGross);
-    $("mPlanned").textContent = money(a.plannedGross);
+    $("mGross").textContent = earn(a.gross);
+    $("mWorked").textContent = earn(a.workedGross);
+    $("mPlanned").textContent = earn(a.plannedGross);
     const rows = D.shiftsOfPeriod(repo.shifts, period);
     $("logList").innerHTML = rows.length
       ? rows.map((s) => {
@@ -116,7 +137,7 @@
           return '<button type="button" class="row" data-id="' + esc(s.id) + '">' +
             '<span class="bar-s' + (D.isPlanned(s, now) ? " planned" : "") + '"></span>' +
             '<span class="when"><div class="date">' + esc(dayLabel(s.date)) + '</div><div class="meta">' + meta + "</div></span>" +
-            '<span class="amt"><div class="gross">' + esc(money(D.grossOf(s))) + '</div><div class="hrs">' + esc(hours(h)) + "</div></span></button>";
+            '<span class="amt"><div class="gross">' + esc(earn(D.grossOf(s))) + '</div><div class="hrs">' + esc(hours(h)) + "</div></span></button>";
         }).join("")
       : '<div class="empty"><div class="big">Keine Schichten in dieser Lohnperiode</div>Über „Erfassen“ trägst du geleistete und geplante Schichten ein.</div>';
   }
@@ -126,17 +147,17 @@
     const total = rows.reduce((a, r) => a + r.gross, 0);
     const totalHours = rows.reduce((a, r) => a + r.hours, 0);
     const count = rows.reduce((a, r) => a + r.count, 0);
-    $("fcTotal").textContent = money(total);
+    $("fcTotal").textContent = earn(total);
     $("fcNote").textContent = rows.length
-      ? count + (count === 1 ? " Schicht" : " Schichten") + " · " + hours(totalHours) + " · brutto"
+      ? count + (count === 1 ? " Schicht" : " Schichten") + " · " + hours(totalHours) + " · " + amountWord()
       : "Keine offenen Schichten erfasst.";
     const max = Math.max(1, ...rows.map((r) => r.gross));
     $("fcList").innerHTML = rows.length
       ? rows.map((r) =>
-          '<div class="fc-row"><div class="top"><span class="m">' + esc(periodLabel(r)) + '</span><span class="g">' + esc(money(r.gross)) + "</span></div>" +
+          '<div class="fc-row"><div class="top"><span class="m">' + esc(periodLabel(r)) + '</span><span class="g">' + esc(earn(r.gross)) + "</span></div>" +
           '<div class="track"><div style="width:' + ((r.gross / max) * 100).toFixed(1) + '%"></div></div>' +
           '<div class="h">' + esc([hours(r.hours), r.count + (r.count === 1 ? " Schicht" : " Schichten"),
-            r.workedGross ? "Periode gesamt " + money(r.gross + r.workedGross) : "", payLabel(r)].filter(Boolean).join(" · ")) + "</div></div>").join("")
+            r.workedGross ? "Periode gesamt " + earn(r.gross + r.workedGross) : "", payLabel(r)].filter(Boolean).join(" · ")) + "</div></div>").join("")
       : '<div class="empty"><div class="big">Kein Forecast</div>Erfasse geplante Schichten, um den erwarteten Verdienst zu sehen.</div>';
   }
 
@@ -149,16 +170,42 @@
     $("fType").value = selected || "";
   }
 
+  function pctRow(x) {
+    x = x || { label: "", pct: "" };
+    return '<div class="pctrow"><input class="pLabel" aria-label="Bezeichnung" maxlength="60" placeholder="Bezeichnung" value="' + esc(x.label) + '">' +
+      '<input class="pPct" aria-label="Prozent" type="number" inputmode="decimal" min="0" max="99" step="0.01" placeholder="%" value="' + esc(x.pct) + '">' +
+      '<button type="button" class="iconbtn pDel" aria-label="Eintrag entfernen">×</button></div>';
+  }
+  function readPctList(id) {
+    return [...document.querySelectorAll("#" + id + " .pctrow")].map((r) => ({
+      label: r.querySelector(".pLabel").value.trim(),
+      pct: r.querySelector(".pPct").value.trim() === "" ? NaN : Number(r.querySelector(".pPct").value),
+    })).filter((x) => x.label || Number.isFinite(x.pct));
+  }
+  /** Beispiel, was von CHF 100 brutto netto bleibt; aus dem aktuellen Formularstand. */
+  function renderNetHint() {
+    const payroll = { additions: readPctList("addList").filter((x) => Number.isFinite(x.pct)), deductions: readPctList("dedList").filter((x) => Number.isFinite(x.pct)) };
+    const f = D.netFactor(payroll);
+    const labels = payroll.deductions.map((x) => x.label.toLowerCase()).join(" ");
+    const missing = [["nbu", "Nichtberufsunfall (NBU)"], ["bvg|pensionskasse|pk", "Pensionskasse (BVG)"], ["quellensteuer", "Quellensteuer"]]
+      .filter(([re]) => !new RegExp("\\b(" + re + ")\\b").test(labels)).map(([, name]) => name);
+    $("netHint").textContent = "Von 100.00 brutto bleiben netto " + (f * 100).toFixed(2) + "." +
+      (missing.length ? " Nicht enthalten, falls zutreffend: " + missing.join(", ") + " – bei Bedarf als Abzug ergänzen." : "");
+  }
+
   function renderSettings() {
     const s = repo.settings;
     $("typeList").innerHTML = s.shiftTypes.map((t) =>
       '<div class="typerow"><input class="tLabel" aria-label="Bezeichnung" maxlength="60" value="' + esc(t.label) + '">' +
-      '<input class="tRate" aria-label="Stundensatz" type="number" inputmode="decimal" min="0" step="0.05" value="' + esc(t.rate) + '">' +
+      '<input class="tRate" aria-label="Stundensatz" type="' + (ui.masked ? "password" : "number") + '" inputmode="decimal" min="0" step="0.05" value="' + esc(t.rate) + '">' +
       '<button type="button" class="iconbtn tDel" aria-label="Schichtart entfernen">×</button></div>').join("");
     $("setBreak").value = String(s.defaultBreak);
     $("setCurrency").value = s.currency;
     $("setPeriodStart").value = String(s.periodStartDay);
     $("setPayDay").value = String(s.payDay);
+    $("addList").innerHTML = s.payroll.additions.map(pctRow).join("");
+    $("dedList").innerHTML = s.payroll.deductions.map(pctRow).join("");
+    renderNetHint();
     $("accountInfo").textContent = "Angemeldet als " + (user ? user.email : "—") + ". " +
       (repo.lastSync ? "Letzter Abgleich: " + new Date(repo.lastSync).toLocaleString("de-CH") + "." : "Noch kein Abgleich.");
   }
@@ -169,12 +216,12 @@
     const worked = ov.years.reduce((a, y) => a + y.workedGross, 0);
     const open = ov.years.reduce((a, y) => a + y.plannedGross, 0);
     const hrs = ov.years.reduce((a, y) => a + y.hours, 0);
-    $("yTotal").textContent = money(worked);
+    $("yTotal").textContent = earn(worked);
     $("yNote").textContent = ov.years.length
-      ? hours(hrs) + " in " + ov.years.length + (ov.years.length === 1 ? " Jahr" : " Jahren") + (open ? " · zusätzlich offen " + money(open) : "") + " · brutto"
+      ? hours(hrs) + " in " + ov.years.length + (ov.years.length === 1 ? " Jahr" : " Jahren") + (open ? " · zusätzlich offen " + earn(open) : "") + " · " + amountWord()
       : "Noch keine Schichten erfasst.";
     const payOk = Boolean(repo.settings.payDay);
-    document.querySelectorAll(".seg button").forEach((b) => {
+    document.querySelectorAll(".seg button[data-basis]").forEach((b) => {
       b.classList.toggle("on", b.dataset.basis === ov.basis);
       b.disabled = b.dataset.basis === "pay" && !payOk;
     });
@@ -182,11 +229,11 @@
     $("yearList").innerHTML = ov.years.length
       ? ov.years.map((y) =>
           '<details class="year"' + (y.year === thisYear ? " open" : "") + "><summary>" +
-          '<span class="y">' + y.year + '</span><span class="g">' + esc(money(y.workedGross)) + "</span>" +
-          '<span class="s">' + esc([hours(y.hours), y.count + (y.count === 1 ? " Schicht" : " Schichten"), y.plannedGross ? "offen " + money(y.plannedGross) : ""].filter(Boolean).join(" · ")) + "</span></summary>" +
+          '<span class="y">' + y.year + '</span><span class="g">' + esc(earn(y.workedGross)) + "</span>" +
+          '<span class="s">' + esc([hours(y.hours), y.count + (y.count === 1 ? " Schicht" : " Schichten"), y.plannedGross ? "offen " + earn(y.plannedGross) : ""].filter(Boolean).join(" · ")) + "</span></summary>" +
           '<div class="pl">' + y.periods.map((p) =>
-            '<div class="prow"><span class="a">' + esc(periodLabel(p)) + '</span><span class="b">' + esc(money(p.workedGross + p.plannedGross)) + "</span>" +
-            '<span class="c">' + esc([p.pay ? "Auszahlung " + shortDate(p.pay) : "", hours(p.hours), p.plannedGross ? "davon offen " + money(p.plannedGross) : ""].filter(Boolean).join(" · ")) + "</span></div>").join("") +
+            '<div class="prow"><span class="a">' + esc(periodLabel(p)) + '</span><span class="b">' + esc(earn(p.workedGross + p.plannedGross)) + "</span>" +
+            '<span class="c">' + esc([p.pay ? "Auszahlung " + shortDate(p.pay) : "", hours(p.hours), p.plannedGross ? "davon offen " + earn(p.plannedGross) : ""].filter(Boolean).join(" · ")) + "</span></div>").join("") +
           "</div></details>").join("")
       : '<div class="empty"><div class="big">Keine Daten</div>Sobald Schichten erfasst sind, erscheinen hier die Jahressummen.</div>';
   }
@@ -201,7 +248,11 @@
   /* ---------- PDF ---------- */
   function pdfFmt() {
     return {
-      money, hours,
+      money: earn,
+      rate: money,
+      hours,
+      amountLabel: ui.amount === "net" ? "Netto" : "Brutto",
+      note: (ui.amount === "net" ? "Nettobeträge (nach den eingestellten Lohnabzügen)" : "Bruttobeträge") + ", berechnet aus den erfassten Zeiten",
       date: shortDate,
       day: (iso) => dayLabel(iso),
       createdAt: new Date().toLocaleString("de-CH", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }),
@@ -258,7 +309,28 @@
     }
   }
 
+  function applyUi() {
+    document.querySelectorAll(".seg button[data-amount]").forEach((b) => b.classList.toggle("on", b.dataset.amount === ui.amount));
+    const btn = $("maskBtn");
+    btn.setAttribute("aria-pressed", String(ui.masked));
+    btn.setAttribute("aria-label", ui.masked ? "Beträge anzeigen" : "Beträge verbergen");
+    btn.title = btn.getAttribute("aria-label");
+    $("fRate").type = ui.masked ? "password" : "number";
+  }
+  function setAmountView(v) {
+    ui.amount = v === "net" ? "net" : "gross";
+    saveUi();
+    renderAll();
+  }
+  function toggleMask() {
+    ui.masked = !ui.masked;
+    saveUi();
+    renderAll();
+    if (!editingId && !$("aufgebotApply").hidden) checkAufgebot();
+  }
+
   function renderAll() {
+    applyUi();
     renderLog();
     renderForecast();
     renderYears();
@@ -324,7 +396,7 @@
     if (!f.start || !f.end || !Number.isFinite(f.rate)) { $("previewBox").textContent = ""; return; }
     const h = D.durationHours(f.start, f.end, f.breakMinutes || 0);
     const cross = D.toMinutes(f.end) <= D.toMinutes(f.start) ? "  (über Mitternacht)" : "";
-    $("previewBox").textContent = hours(h) + " × " + money(f.rate) + " = " + money(D.grossOf({ ...f, breakMinutes: f.breakMinutes || 0 })) + cross;
+    $("previewBox").textContent = hours(h) + " × " + money(f.rate) + " = " + earn(D.grossOf({ ...f, breakMinutes: f.breakMinutes || 0 })) + (ui.amount === "net" ? " netto" : "") + cross;
   }
   function onTypeChange() {
     const t = repo.settings.shiftTypes.find((x) => x.label === $("fType").value);
@@ -382,7 +454,7 @@
         const time = e.start ? e.start + "–" + e.end : "";
         const extra = p.status === "existing" && p.match ? "Vorhanden: " + p.match.start + "–" + p.match.end + " · " :
           p.status === "notype" ? "Unbekannte Schichtart „" + e.roleLine + "“ – in den Einstellungen anlegen · " : "";
-        const gross = p.status === "new" ? " · " + money(D.grossOf(p.shift)) : "";
+        const gross = p.status === "new" ? " · " + earn(D.grossOf(p.shift)) : "";
         return '<div class="imp"><span class="t">' + esc(dayLabel(e.date) + " " + time) + esc(gross) + "</span>" +
           '<span class="badge ' + STATUS_CLASS[p.status] + '">' + STATUS_LABEL[p.status] + "</span>" +
           '<span class="o">' + esc(extra + e.order + (e.place ? " · " + e.place : "")) + "</span></div>";
@@ -436,7 +508,12 @@
     const ps = Number($("setPeriodStart").value), pd = Number($("setPayDay").value);
     if (!Number.isInteger(ps) || ps < 1 || ps > 28) { toast("Die Lohnperiode muss an einem Tag zwischen 1 und 28 beginnen."); return; }
     if (!Number.isInteger(pd) || pd < 0 || pd > 28) { toast("Der Auszahltag muss zwischen 1 und 28 liegen (0 = ausblenden)."); return; }
-    repo.saveSettings({ ...repo.settings, shiftTypes: types, defaultBreak: Number($("setBreak").value) || 0, currency: $("setCurrency").value, periodStartDay: ps, payDay: pd });
+    const additions = readPctList("addList"), deductions = readPctList("dedList");
+    if ([...additions, ...deductions].some((x) => !x.label || !Number.isFinite(x.pct) || x.pct < 0 || x.pct >= 100)) {
+      toast("Jeder Zuschlag und Abzug braucht eine Bezeichnung und einen Satz zwischen 0 und 99 %.");
+      return;
+    }
+    repo.saveSettings({ ...repo.settings, payroll: { additions, deductions }, shiftTypes: types, defaultBreak: Number($("setBreak").value) || 0, currency: $("setCurrency").value, periodStartDay: ps, payDay: pd });
     cursorStart = null;
     if (!editingId) resetEntryForm();
     renderAll();
@@ -579,7 +656,15 @@
     }, 60000);
     $("periodPdf").addEventListener("click", exportPeriodPdf);
     $("yearPdf").addEventListener("click", exportYearPdf);
-    document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => setYearBasis(b.dataset.basis)));
+    document.querySelectorAll(".seg button[data-basis]").forEach((b) => b.addEventListener("click", () => setYearBasis(b.dataset.basis)));
+    document.querySelectorAll(".seg button[data-amount]").forEach((b) => b.addEventListener("click", () => setAmountView(b.dataset.amount)));
+    $("maskBtn").addEventListener("click", toggleMask);
+    $("addAddition").addEventListener("click", () => { $("addList").insertAdjacentHTML("beforeend", pctRow()); renderNetHint(); });
+    $("addDeduction").addEventListener("click", () => { $("dedList").insertAdjacentHTML("beforeend", pctRow()); renderNetHint(); });
+    for (const id of ["addList", "dedList"]) {
+      $(id).addEventListener("click", (e) => { if (e.target.closest(".pDel")) { e.target.closest(".pctrow").remove(); renderNetHint(); } });
+      $(id).addEventListener("input", renderNetHint);
+    }
     $("logList").addEventListener("click", (e) => { const r = e.target.closest(".row"); if (r) openEdit(r.dataset.id); });
     $("saveShift").addEventListener("click", saveShift);
     $("deleteShift").addEventListener("click", deleteShift);
