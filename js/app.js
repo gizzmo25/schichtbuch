@@ -496,6 +496,76 @@
     }
   }
 
+  /* ---------- Aufgebote vom Portal (automatisch, via schichtbuch-sync) ---------- */
+  const P = globalThis.Portal;
+  let portalRows = null; // null = noch nicht geladen bzw. nicht verfuegbar
+  let portalPlan = [];
+  const PORTAL_LABEL = { ...STATUS_LABEL, cancelled: "storniert" };
+  const PORTAL_CLASS = { ...STATUS_CLASS, cancelled: "warn" };
+
+  async function loadPortal() {
+    if (!client || !user || !navigator.onLine) return;
+    try {
+      portalRows = await P.load(client, D.todayISO());
+    } catch (e) {
+      // Tabelle fehlt oder kein Zugriff (nicht in mis_reader): Bereich ausblenden, App laeuft normal weiter.
+      portalRows = null;
+      log.warn("Portal-Aufgebote nicht verfügbar", e);
+    }
+    renderPortal();
+  }
+
+  function renderPortal() {
+    const box = $("portalBox");
+    if (portalRows === null) { box.hidden = true; return; }
+    box.hidden = false;
+    const { active, cancelled, seenAt } = P.split(portalRows);
+    portalPlan = A.plan(active, repo.shifts, repo.settings, D.overlaps)
+      .concat(P.planCancelled(cancelled, repo.shifts, D.overlaps));
+    const count = (st) => portalPlan.filter((p) => p.status === st).length;
+    const nNew = count("new");
+    $("portalInfo").textContent = seenAt
+      ? "Stand Portal: " + new Date(seenAt).toLocaleString("de-CH", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+      : "Noch keine Aufgebote vom Abgleich-Dienst.";
+    const relevant = portalPlan.filter((p) => p.status !== "existing");
+    $("portalResult").innerHTML =
+      '<p class="impsum">' + active.length + " offen: " + nNew + " neu, " + count("existing") + " bereits erfasst, " + count("reserve") + " Reserve" +
+      (count("cancelled") ? ", " + count("cancelled") + " storniert (Schicht prüfen)" : "") + ".</p>" +
+      relevant.map((p) => {
+        const e = p.entry;
+        const time = e.start ? e.start + "–" + e.end : "";
+        const extra = p.status === "cancelled" ? "Im Portal storniert – erfasste Schicht " + p.match.start + "–" + p.match.end + " prüfen · " :
+          p.status === "notype" ? "Unbekannte Schichtart „" + e.roleLine + "“ – in den Einstellungen anlegen · " : "";
+        const gross = p.status === "new" ? " · " + money(D.grossOf(p.shift)) : "";
+        return '<div class="imp"><span class="t">' + esc(dayLabel(e.date) + " " + time) + esc(gross) + "</span>" +
+          '<span class="badge ' + PORTAL_CLASS[p.status] + '">' + PORTAL_LABEL[p.status] + "</span>" +
+          '<span class="o">' + esc(extra + e.order + (e.place ? " · " + e.place : "")) + "</span></div>";
+      }).join("");
+    $("portalApply").hidden = nNew === 0;
+    $("portalApply").textContent = nNew === 1 ? "1 Einsatz übernehmen" : nNew + " Einsätze übernehmen";
+    $("portalBadge").textContent = nNew ? String(nNew) : "";
+    $("portalBadge").hidden = !nNew;
+  }
+
+  function applyPortal() {
+    // Erneut gegen den aktuellen Stand pruefen -> mehrfaches Klicken erzeugt keine Duplikate.
+    const { active } = P.split(portalRows || []);
+    const fresh = A.plan(active, repo.shifts, repo.settings, D.overlaps).filter((p) => p.status === "new");
+    let added = 0;
+    for (const p of fresh) {
+      try {
+        repo.saveShift(p.shift);
+        added++;
+      } catch (e) {
+        log.warn("Portal-Aufgebot nicht übernommen", p.entry, e);
+      }
+    }
+    renderAll();
+    renderPortal();
+    toast(added === 1 ? "1 Einsatz übernommen." : added + " Einsätze übernommen.");
+    syncNow();
+  }
+
   /* ---------- Einstellungen, Export, Import ---------- */
   function saveSettings() {
     const types = [...document.querySelectorAll("#typeList .typerow")].map((r) => ({
@@ -517,6 +587,7 @@
     cursorStart = null;
     if (!editingId) resetEntryForm();
     renderAll();
+    if (portalRows !== null) renderPortal();
     toast("Einstellungen gespeichert.");
     syncNow();
   }
@@ -581,6 +652,7 @@
       await repo.sync(client);
       if (migrateLegacy()) await repo.sync(client);
       syncError = null;
+      await loadPortal();
     } catch (e) {
       syncError = e;
       log.error("Synchronisation fehlgeschlagen", e);
@@ -606,6 +678,8 @@
   }
   function leaveApp() {
     user = null;
+    portalRows = null;
+    portalPlan = [];
     showScreen("login");
   }
   async function onLogin(ev) {
@@ -680,6 +754,8 @@
     $("aufgebotCheck").addEventListener("click", checkAufgebot);
     $("aufgebotApply").addEventListener("click", applyAufgebot);
     $("aufgebotPaste").addEventListener("click", pasteAufgebot);
+    $("portalApply").addEventListener("click", applyPortal);
+    $("portalRefresh").addEventListener("click", syncNow);
     $("saveSettings").addEventListener("click", saveSettings);
     $("exportCsv").addEventListener("click", exportCsv);
     $("exportJson").addEventListener("click", exportJson);

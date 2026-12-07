@@ -11,6 +11,7 @@ die Daten liegen in einer Postgres-Datenbank bei Supabase und sind von jedem Ger
 | `js/config.js` | Projekt-URL und Publishable Key (einzige Datei, die du anpassen musst) |
 | `js/domain.js` | Reine Fachlogik: Dauer, Brutto, Monatssummen, Forecast, Validierung, Überschneidung, CSV |
 | `js/aufgebot.js` | Parser für den kopierten Text der Portalseite „Aufgebote“ |
+| `js/portal.js` | Aufgebote, die der Abgleich-Dienst automatisch nach Supabase schreibt (View `mis_v_open_assignment`) |
 | `js/pdf.js` | PDF-Berichte für Lohnperiode und Jahresübersicht |
 | `js/repository.js` | Lokaler Cache, Outbox und Synchronisation mit Supabase |
 | `js/app.js` | Rendering, Formulare, Login, Sync-Steuerung |
@@ -19,7 +20,7 @@ die Daten liegen in einer Postgres-Datenbank bei Supabase und sind von jedem Ger
 | `sw.js`, `manifest.json`, `icon-*.png` | Installierbarkeit und Offline-Start |
 | `supabase/schema.sql` | Tabellen, Row Level Security, Keepalive-Funktion |
 | `.github/workflows/keepalive.yml` | Täglicher Ping gegen die Pausierung des Gratis-Projekts |
-| `tests/*.test.js` | Unit-Tests (`node --test tests/domain.test.js tests/aufgebot.test.js`) |
+| `tests/*.test.js` | Unit-Tests (`node --test tests/domain.test.js tests/aufgebot.test.js tests/portal.test.js`) |
 
 ## Einrichtung
 
@@ -62,7 +63,19 @@ Adresse in Chrome öffnen → Menü → **App installieren**, dann anmelden.
 - **Auszahlung:** Angezeigt wird der erste Auszahltag am oder nach dem Periodenende (0 = ausblenden). Das ist eine Berechnung, keine Angabe des Arbeitgebers.
 - **Forecast:** Summe aller noch nicht geleisteten Schichten, je Lohnperiode; „Periode gesamt“ enthält zusätzlich das in derselben Periode bereits Geleistete. Beträge sind brutto.
 
-## Aufgebot aus dem Portal übernehmen
+## Aufgebote vom Portal (automatisch)
+
+Läuft der separate Abgleich-Dienst (privates Repository), zeigt **Erfassen → Aufgebote vom Portal** die offenen
+Aufgebote mit Zeitpunkt des letzten Portal-Abgleichs. Übernommen wird mit denselben Regeln wie beim Einfügen:
+Schichtart und Satz aus den Einstellungen, RESERVE nie, bereits erfasste (zeitliche Überschneidung am selben Tag) gelten als „bereits erfasst“.
+Mehrfaches Übernehmen erzeugt keine Duplikate.
+
+Wird ein bereits erfasstes Aufgebot im Portal storniert, erscheint es als **storniert (Schicht prüfen)**.
+Die Schicht wird nicht automatisch gelöscht. Zuordnung: gleiche Zeit und Auftragsname am Anfang der Notiz.
+
+Der Bereich erscheint nur, wenn die View existiert und dein Konto in `mis_reader` freigeschaltet ist; sonst bleibt alles wie bisher.
+
+## Aufgebot aus dem Portal übernehmen (manuell)
 
 **Erfassen → Aufgebot aus dem Portal einfügen**: Im DELTA-Portal die Seite „Aufgebote“ öffnen, alles markieren
 (Strg+A bzw. lang tippen → Alles auswählen), kopieren und einfügen. „Prüfen“ zeigt jede Zeile mit Status:

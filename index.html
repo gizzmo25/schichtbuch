@@ -195,8 +195,19 @@
         <span class="label" id="entryTitle">Schicht erfassen</span>
         <button class="linkbtn" id="cancelEdit" hidden>Abbrechen</button>
       </div>
+      <details class="import" id="portalBox" open hidden>
+        <summary>Aufgebote vom Portal <span class="badge new" id="portalBadge" hidden></span></summary>
+        <div class="body">
+          <p class="hint" style="margin-top:0" id="portalInfo"></p>
+          <div id="portalResult"></div>
+          <div class="btnrow" style="margin-top:10px">
+            <button class="btn" id="portalRefresh" type="button">Aktualisieren</button>
+            <button class="btn primary" id="portalApply" type="button" hidden>Übernehmen</button>
+          </div>
+        </div>
+      </details>
       <details class="import" id="aufgebotBox">
-        <summary>Aufgebot aus dem Portal einfügen</summary>
+        <summary>Aufgebot aus dem Portal einfügen (manuell)</summary>
         <div class="body">
           <p class="hint" style="margin-top:0">Im DELTA-Portal die Seite „Aufgebote“ öffnen, alles markieren und kopieren, dann hier einfügen. Einträge mit RESERVE werden übersprungen, ebenso Einsätze, die sich zeitlich mit einer vorhandenen Schicht am selben Tag überschneiden.</p>
           <textarea id="aufgebotText" placeholder="Kopierten Text hier einfügen …" spellcheck="false"></textarea>
@@ -303,6 +314,7 @@
 <script src="js/config.js"></script>
 <script src="js/domain.js"></script>
 <script src="js/aufgebot.js"></script>
+<script src="js/portal.js"></script>
 <script src="js/pdf.js"></script>
 <script src="js/repository.js"></script>
 <script src="js/app.js"></script>
