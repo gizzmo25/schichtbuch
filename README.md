@@ -1,17 +1,18 @@
 # Schichtbuch
 
-Stunden- und Verdiensttracker für Schichtarbeit mit Forecast. Web-App (PWA) mit Login;
+Stunden- und Verdiensttracker für Schichtarbeit mit Übersicht der Wunschliste. Web-App (PWA) mit Login;
 die Daten liegen in einer Postgres-Datenbank bei Supabase und sind von jedem Gerät aus abrufbar.
 
 ## Aufbau
 
 | Datei | Aufgabe |
 |---|---|
-| `index.html` | Oberfläche (Log, Erfassen, Forecast, Einstellungen, Login) |
+| `index.html` | Oberfläche (Log, Erfassen, Wunsch, Jahre, Einstellungen, Login) |
 | `js/config.js` | Projekt-URL und Publishable Key (einzige Datei, die du anpassen musst) |
-| `js/domain.js` | Reine Fachlogik: Dauer, Brutto, Monatssummen, Forecast, Validierung, Überschneidung, CSV |
+| `js/domain.js` | Reine Fachlogik: Dauer, Brutto, Periodensummen, Validierung, Überschneidung, CSV |
 | `js/aufgebot.js` | Parser für den kopierten Text der Portalseite „Aufgebote“ |
 | `js/portal.js` | Aufgebote, die der Abgleich-Dienst automatisch nach Supabase schreibt (View `mis_v_open_assignment`) |
+| `js/wishlist.js` | Mit Ja gemeldete Einträge der Wunschliste, gruppiert pro Job (View `mis_v_wish_yes`) |
 | `js/pdf.js` | PDF-Berichte für Lohnperiode und Jahresübersicht |
 | `js/repository.js` | Lokaler Cache, Outbox und Synchronisation mit Supabase |
 | `js/app.js` | Rendering, Formulare, Login, Sync-Steuerung |
@@ -20,7 +21,7 @@ die Daten liegen in einer Postgres-Datenbank bei Supabase und sind von jedem Ger
 | `sw.js`, `manifest.json`, `icon-*.png` | Installierbarkeit und Offline-Start |
 | `supabase/schema.sql` | Tabellen, Row Level Security, Keepalive-Funktion |
 | `.github/workflows/keepalive.yml` | Täglicher Ping gegen die Pausierung des Gratis-Projekts |
-| `tests/*.test.js` | Unit-Tests (`node --test tests/domain.test.js tests/aufgebot.test.js tests/portal.test.js`) |
+| `tests/*.test.js` | Unit-Tests (`node --test tests/*.test.js`) |
 
 ## Einrichtung
 
@@ -59,9 +60,9 @@ Adresse in Chrome öffnen → Menü → **App installieren**, dann anmelden.
 - **Offline:** Erfassen und Bearbeiten funktionieren, gesendet wird beim nächsten Verbindungsaufbau. Die Anmeldung selbst braucht Internet.
 - **Mehrere Geräte:** Bei gleichzeitiger Bearbeitung derselben Schicht gewinnt die zuletzt gesendete Version.
 - **Geleistet / geplant:** Eine Schicht gilt erst als geleistet, wenn ihr Dienstende erreicht ist; bei Nachtschichten (Ende vor Beginn) ist das am Folgetag. Laufende und künftige Dienste sind geplant. Die Anzeige aktualisiert sich jede Minute.
-- **Lohnperiode:** In den Einstellungen festgelegt. „Lohnperiode beginnt am“ 1 = Kalendermonat; bei z. B. 11 läuft die Periode vom 11. bis zum 10. des Folgemonats. Log und Forecast rechnen pro Periode.
+- **Lohnperiode:** In den Einstellungen festgelegt. „Lohnperiode beginnt am“ 1 = Kalendermonat; bei z. B. 11 läuft die Periode vom 11. bis zum 10. des Folgemonats. Log und Jahre rechnen pro Periode.
 - **Auszahlung:** Angezeigt wird der erste Auszahltag am oder nach dem Periodenende (0 = ausblenden). Das ist eine Berechnung, keine Angabe des Arbeitgebers.
-- **Forecast:** Summe aller noch nicht geleisteten Schichten, je Lohnperiode; „Periode gesamt“ enthält zusätzlich das in derselben Periode bereits Geleistete. Beträge sind brutto.
+- **Geplanter Verdienst:** Im Log je Lohnperiode unter „Geplant“ (noch nicht geleistete Schichten); mit ‹ › durch die kommenden Perioden blättern.
 
 ## Aufgebote vom Portal (automatisch)
 
@@ -74,6 +75,26 @@ Wird ein bereits erfasstes Aufgebot im Portal storniert, erscheint es als **stor
 Die Schicht wird nicht automatisch gelöscht. Zuordnung: gleiche Zeit und Auftragsname am Anfang der Notiz.
 
 Der Bereich erscheint nur, wenn die View existiert und dein Konto in `mis_reader` freigeschaltet ist; sonst bleibt alles wie bisher.
+
+## Wunschliste (automatisch)
+
+Der Tab **Wunsch** zeigt die Angebote, die du in der Wunschliste des Portals mit **Ja** markiert hast, ab heute.
+Mehrere Ja-Staffeln am selben Tag und Ort werden zu einem Job zusammengefasst (Zeitfenster vom frühesten Beginn bis zum spätesten Ende).
+Zugeordnet wird über Datum und Adresse, weil Wunschliste und Aufgebote im Portal unterschiedliche IDs verwenden und der Auftragsname je Tag wechselt.
+
+| Status | Bedeutung |
+|---|---|
+| Ja · offen | Antwortfrist läuft, noch kein Aufgebot |
+| Frist vorbei | Antwortfrist abgelaufen, noch kein Aufgebot. Kann trotzdem noch zum Aufgebot werden |
+| aufgeboten / Reserve | Für denselben Tag und Ort liegt ein Aufgebot vor |
+| storniert | Das zugehörige Aufgebot wurde storniert |
+
+„Noch offen“ zeigt nur Jobs ohne Aufgebot, „Alle“ zusätzlich die entschiedenen. „im Schichtbuch erfasst“ heisst: Es gibt eine Schicht, die sich zeitlich überschneidet.
+Überschneidungen zwischen Delta-Terminen (Ja gegen Ja oder Ja gegen Aufgebot) sind gewollt und werden nicht als Konflikt markiert.
+
+Voraussetzung ist die View `mis_v_wish_yes` aus dem Abgleich-Dienst mit den Spalten
+`offer_id, job_date, auftrag, ort, staffel, funktion, start_hhmm, end_hhmm, answer_due, answered_at, assignment_status, is_reserve, portal_seen_at`
+(Details im Kopf von `js/wishlist.js`). Fehlt sie oder ist dein Konto nicht freigeschaltet, zeigt der Tab einen Hinweis.
 
 ## Aufgebot aus dem Portal übernehmen (manuell)
 

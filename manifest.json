@@ -1,7 +1,7 @@
 {
-  "name": "Schichtbuch — Stunden & Forecast",
+  "name": "Schichtbuch — Stunden & Einsätze",
   "short_name": "Schichtbuch",
-  "description": "Stunden- und Verdiensttracker für Schichtarbeit mit Forecast.",
+  "description": "Stunden- und Verdiensttracker für Schichtarbeit mit Wunschliste.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

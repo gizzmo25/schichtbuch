@@ -58,18 +58,6 @@ test("aggregatePeriod trennt geleistet und geplant nach Uhrzeit", () => {
   assert.equal(b.plannedGross, 216); // Dienst laeuft noch -> geplant
 });
 
-test("forecastByPeriod: offene Schichten je Lohnperiode, mit bereits Geleistetem", () => {
-  const shifts = [shift({ date: "2026-10-05" }), shift({ date: "2026-10-12" }), shift({ date: "2026-11-05" }), shift({ date: "2026-11-12" })];
-  const f = D.forecastByPeriod(shifts, "2026-10-08T00:00", 11);
-  // 05.10. ist am 08.10. bereits geleistet und faellt weg; 12.10.+05.11. bilden die Periode 11.10.-10.11.
-  assert.deepEqual(f, [
-    { start: "2026-10-11", end: "2026-11-10", hours: 16, gross: 432, count: 2, workedGross: 0 },
-    { start: "2026-11-11", end: "2026-12-10", hours: 8, gross: 216, count: 1, workedGross: 0 },
-  ]);
-  const g = D.forecastByPeriod(shifts, "2026-10-20T00:00", 11);
-  assert.deepEqual(g[0], { start: "2026-10-11", end: "2026-11-10", hours: 8, gross: 216, count: 1, workedGross: 216 });
-});
-
 test("validateInput", () => {
   assert.equal(D.validateInput(shift({})).ok, true);
   assert.equal(D.validateInput(shift({ date: "2026-02-30" })).ok, false);

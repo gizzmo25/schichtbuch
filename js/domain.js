@@ -171,32 +171,6 @@
   }
 
   /**
-   * Erwarteter Verdienst je Lohnperiode, aufsteigend sortiert.
-   * Enthaelt alle noch nicht geleisteten Schichten; ausgewiesen wird zusaetzlich,
-   * was in derselben Periode bereits geleistet wurde (Erwartung fuer die Auszahlung).
-   */
-  function forecastByPeriod(shifts, now, startDay) {
-    const map = new Map();
-    for (const s of shifts) {
-      if (!isPlanned(s, now)) continue;
-      const p = periodOf(s.date, startDay);
-      const row = map.get(p.start) || { start: p.start, end: p.end, hours: 0, gross: 0, count: 0, workedGross: 0 };
-      row.hours += durationHours(s.start, s.end, s.breakMinutes);
-      row.gross += grossOf(s);
-      row.count += 1;
-      map.set(p.start, row);
-    }
-    for (const s of shifts) {
-      if (isPlanned(s, now)) continue;
-      const row = map.get(periodOf(s.date, startDay).start);
-      if (row) row.workedGross += grossOf(s);
-    }
-    return [...map.values()]
-      .map((r) => ({ ...r, hours: round2(r.hours), gross: round2(r.gross), workedGross: round2(r.workedGross) }))
-      .sort((a, b) => a.start.localeCompare(b.start));
-  }
-
-  /**
    * Jahresuebersicht ueber alle Jahre, neuestes Jahr zuerst.
    * Jahreszuordnung: "work" nach Einsatzdatum, "pay" nach Auszahldatum der Lohnperiode
    * (ohne Auszahltag faellt "pay" auf "work" zurueck).
@@ -363,7 +337,7 @@
   return {
     defaultSettings, toMinutes, todayISO, nowStamp, endStamp, addDays, isValidDate, durationHours, grossOf, isPlanned, monthKey,
     netFactor, netOf,
-    periodOf, shiftPeriodStart, payDateOf, aggregatePeriod, forecastByPeriod, shiftsOfPeriod, yearOverview,
+    periodOf, shiftPeriodStart, payDateOf, aggregatePeriod, shiftsOfPeriod, yearOverview,
     validateInput, normalizeShift, normalizeSettings,
     isUuid, naturalKey, overlaps, toCsv,
   };

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0F1115">
-<title>Schichtbuch — Stunden &amp; Forecast</title>
+<title>Schichtbuch — Stunden &amp; Einsätze</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -86,12 +86,16 @@
   .total .k{color:var(--muted);font-size:.74rem;text-transform:uppercase;letter-spacing:.06em}
   .total .v{font-family:var(--mono);font-size:2.2rem;font-weight:650;color:var(--planned);margin-top:4px;line-height:1.1;overflow-wrap:anywhere}
   .total .note{color:var(--muted);font-size:.78rem;margin-top:8px}
-  .fc-row{margin-bottom:14px}
-  .fc-row .top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px}
-  .fc-row .m,.fc-row .g{font-family:var(--mono);font-size:.86rem;font-weight:600}
-  .track{height:10px;background:var(--surface);border:1px solid var(--line);border-radius:6px;overflow:hidden}
-  .track div{height:100%;background:var(--planned);border-radius:6px}
-  .fc-row .h{color:var(--muted);font-size:.74rem;font-family:var(--mono);margin-top:4px}
+
+  .wish{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;display:grid;grid-template-columns:4px 1fr auto;gap:4px 12px}
+  .wish .bar-s{grid-row:1/span 3;background:var(--muted)}
+  .wish.st-aufgeboten .bar-s{background:var(--signal)} .wish.st-offen .bar-s,.wish.st-frist .bar-s{background:var(--planned)}
+  .wish .date{font-family:var(--mono);font-size:.9rem;font-weight:600}
+  .wish .o{grid-column:2/-1;font-size:.82rem;overflow-wrap:anywhere}
+  .wish .m{grid-column:2/-1;color:var(--muted);font-size:.74rem;font-family:var(--mono)}
+  .wish.past{opacity:.6}
+  .badge.st-aufgeboten{color:var(--signal);border-color:var(--signal)} .badge.st-offen{color:var(--planned);border-color:var(--planned)}
+  .badge.st-storniert{color:var(--danger);border-color:var(--danger)} .badge.st-reserve,.badge.st-frist{color:var(--muted);border-style:dashed}
 
   h2{font-size:.78rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:26px 0 12px;font-weight:600}
   .field{margin-bottom:14px}
@@ -250,13 +254,17 @@
       <div id="yearList"></div>
     </section>
 
-    <section id="view-forecast" class="view">
+    <section id="view-wish" class="view">
       <div class="total">
-        <div class="k">Erwarteter Verdienst (noch nicht geleistet)</div>
-        <div class="v" id="fcTotal">—</div>
-        <div class="note" id="fcNote"></div>
+        <div class="k">Mit Ja gemeldet (Wunschliste)</div>
+        <div class="v" id="wishTotal">—</div>
+        <div class="note" id="wishNote"></div>
       </div>
-      <div id="fcList"></div>
+      <div class="seg" role="group" aria-label="Wunschliste filtern">
+        <button type="button" data-wish="open">Noch offen</button>
+        <button type="button" data-wish="all">Alle</button>
+      </div>
+      <div id="wishList"></div>
     </section>
 
     <section id="view-settings" class="view">
@@ -302,7 +310,7 @@
 <nav class="tabs" id="tabs" hidden>
   <button data-view="log" class="active"><span class="ic">▤</span>Log</button>
   <button data-view="entry"><span class="ic">＋</span>Erfassen</button>
-  <button data-view="forecast"><span class="ic">↗</span>Forecast</button>
+  <button data-view="wish"><span class="ic">✓</span>Wunsch</button>
   <button data-view="years"><span class="ic">∑</span>Jahre</button>
   <button data-view="settings"><span class="ic">⚙</span>Einstellungen</button>
 </nav>
@@ -315,6 +323,7 @@
 <script src="js/domain.js"></script>
 <script src="js/aufgebot.js"></script>
 <script src="js/portal.js"></script>
+<script src="js/wishlist.js"></script>
 <script src="js/pdf.js"></script>
 <script src="js/repository.js"></script>
 <script src="js/app.js"></script>

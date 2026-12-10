@@ -51,9 +51,9 @@
   const ui = (() => {
     try {
       const raw = JSON.parse((storage && storage.getItem(UI_KEY)) || "{}");
-      return { amount: raw.amount === "net" ? "net" : "gross", masked: raw.masked === true };
+      return { amount: raw.amount === "net" ? "net" : "gross", masked: raw.masked === true, wish: raw.wish === "all" ? "all" : "open" };
     } catch (e) {
-      return { amount: "gross", masked: false };
+      return { amount: "gross", masked: false, wish: "open" };
     }
   })();
   function saveUi() {
@@ -142,23 +142,69 @@
       : '<div class="empty"><div class="big">Keine Schichten in dieser Lohnperiode</div>Über „Erfassen“ trägst du geleistete und geplante Schichten ein.</div>';
   }
 
-  function renderForecast() {
-    const rows = D.forecastByPeriod(repo.shifts, D.nowStamp(), startDay());
-    const total = rows.reduce((a, r) => a + r.gross, 0);
-    const totalHours = rows.reduce((a, r) => a + r.hours, 0);
-    const count = rows.reduce((a, r) => a + r.count, 0);
-    $("fcTotal").textContent = earn(total);
-    $("fcNote").textContent = rows.length
-      ? count + (count === 1 ? " Schicht" : " Schichten") + " · " + hours(totalHours) + " · " + amountWord()
-      : "Keine offenen Schichten erfasst.";
-    const max = Math.max(1, ...rows.map((r) => r.gross));
-    $("fcList").innerHTML = rows.length
-      ? rows.map((r) =>
-          '<div class="fc-row"><div class="top"><span class="m">' + esc(periodLabel(r)) + '</span><span class="g">' + esc(earn(r.gross)) + "</span></div>" +
-          '<div class="track"><div style="width:' + ((r.gross / max) * 100).toFixed(1) + '%"></div></div>' +
-          '<div class="h">' + esc([hours(r.hours), r.count + (r.count === 1 ? " Schicht" : " Schichten"),
-            r.workedGross ? "Periode gesamt " + earn(r.gross + r.workedGross) : "", payLabel(r)].filter(Boolean).join(" · ")) + "</div></div>").join("")
-      : '<div class="empty"><div class="big">Kein Forecast</div>Erfasse geplante Schichten, um den erwarteten Verdienst zu sehen.</div>';
+  /* ---------- Wunschliste (Ja-Meldungen aus dem Portal, via schichtbuch-sync) ---------- */
+  const W = globalThis.Wishlist;
+  let wishRows = null; // null = nicht geladen bzw. View nicht verfuegbar
+  const WISH_LABEL = { offen: "Ja · offen", frist: "Frist vorbei", aufgeboten: "aufgeboten", reserve: "Reserve", storniert: "storniert" };
+
+  async function loadWishlist() {
+    if (!client || !user || !navigator.onLine) return;
+    try {
+      wishRows = await W.load(client, D.todayISO());
+    } catch (e) {
+      // View fehlt oder kein Zugriff (nicht in mis_reader): Hinweis statt Fehler, App laeuft normal weiter.
+      wishRows = null;
+      log.warn("Wunschliste nicht verfügbar", e);
+    }
+    renderWishlist();
+  }
+
+  function renderWishlist() {
+    document.querySelectorAll(".seg button[data-wish]").forEach((b) => b.classList.toggle("on", b.dataset.wish === ui.wish));
+    if (wishRows === null) {
+      $("wishTotal").textContent = "—";
+      $("wishNote").textContent = "";
+      $("wishList").innerHTML = '<div class="empty"><div class="big">Wunschliste nicht verfügbar</div>' +
+        (navigator.onLine ? "Der Abgleich-Dienst hat noch keine Wunschliste geliefert oder dein Konto ist nicht freigeschaltet." : "Keine Verbindung.") + "</div>";
+      return;
+    }
+    const today = D.todayISO();
+    const { jobs, invalid } = W.groupJobs(wishRows, today, repo.shifts, D.overlaps);
+    const open = jobs.filter(W.isUndecided);
+    const assigned = jobs.filter((j) => j.status === "aufgeboten").length;
+    const openHours = open.reduce((a, j) => a + D.durationHours(j.start, j.end, 0), 0);
+    const seen = W.seenAt(wishRows);
+    $("wishTotal").textContent = open.length === 1 ? "1 Job offen" : open.length + " Jobs offen";
+    $("wishNote").textContent = [
+      hours(openHours) + " noch nicht entschieden",
+      assigned ? assigned + " bereits aufgeboten" : "",
+      seen ? "Stand Portal " + new Date(seen).toLocaleString("de-CH", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "",
+      invalid ? invalid + " ohne gültige Zeit ausgelassen" : "",
+    ].filter(Boolean).join(" · ");
+    const shown = ui.wish === "all" ? jobs : open;
+    $("wishList").innerHTML = shown.length
+      ? shown.map((j) => {
+          const staff = j.staffeln.map((x) => esc((x.staffel ? x.staffel + ". " : "") + (x.funktion || "Staffel") + (j.staffeln.length > 1 ? " " + x.start + "–" + x.end : ""))).join("<br>");
+          const meta = [
+            j.start + "–" + j.end + (j.overnight ? " (+1)" : ""),
+            j.answerDue ? "Antwort bis " + shortDate(j.answerDue) : "",
+            j.recorded ? "im Schichtbuch erfasst" : "",
+          ].filter(Boolean).join(" · ");
+          return '<div class="wish st-' + j.status + (j.status === "storniert" ? " past" : "") + '">' +
+            '<span class="bar-s"></span>' +
+            '<span class="date">' + esc(dayLabel(j.date)) + "</span>" +
+            '<span class="badge st-' + j.status + '">' + esc(WISH_LABEL[j.status]) + "</span>" +
+            '<span class="o">' + esc(j.order + (j.place ? " · " + j.place : "")) + "</span>" +
+            '<span class="m">' + esc(meta) + (staff ? "<br>" + staff : "") + "</span></div>";
+        }).join("")
+      : '<div class="empty"><div class="big">' + (ui.wish === "all" ? "Keine Ja-Meldungen" : "Nichts offen") + "</div>" +
+        (ui.wish === "all" ? "Im Portal ist für kommende Einsätze nichts mit Ja markiert." : "Alle Ja-Meldungen sind bereits entschieden. „Alle“ zeigt sie an.") + "</div>";
+  }
+
+  function setWishFilter(v) {
+    ui.wish = v === "all" ? "all" : "open";
+    saveUi();
+    renderWishlist();
   }
 
   function renderTypeSelect(selected) {
@@ -332,7 +378,7 @@
   function renderAll() {
     applyUi();
     renderLog();
-    renderForecast();
+    renderWishlist();
     renderYears();
     renderSettings();
     if (!editingId) renderTypeSelect($("fType").value);
@@ -481,7 +527,7 @@
     $("aufgebotApply").hidden = true;
     $("aufgebotBox").open = false;
     renderAll();
-    showView("forecast");
+    showView("log");
     toast(added === 1 ? "1 Einsatz übernommen." : added + " Einsätze übernommen.");
     syncNow();
   }
@@ -653,12 +699,13 @@
       if (migrateLegacy()) await repo.sync(client);
       syncError = null;
       await loadPortal();
+      await loadWishlist();
     } catch (e) {
       syncError = e;
       log.error("Synchronisation fehlgeschlagen", e);
     }
     renderLog();
-    renderForecast();
+    renderWishlist();
     renderYears();
     renderSettings();
     if (!editingId && !document.querySelector("#view-entry.active")) resetEntryForm();
@@ -680,6 +727,7 @@
     user = null;
     portalRows = null;
     portalPlan = [];
+    wishRows = null;
     showScreen("login");
   }
   async function onLogin(ev) {
@@ -725,13 +773,14 @@
     setInterval(() => {
       if (!user || document.visibilityState !== "visible") return;
       renderLog();
-      renderForecast();
+      renderWishlist();
       renderYears();
     }, 60000);
     $("periodPdf").addEventListener("click", exportPeriodPdf);
     $("yearPdf").addEventListener("click", exportYearPdf);
     document.querySelectorAll(".seg button[data-basis]").forEach((b) => b.addEventListener("click", () => setYearBasis(b.dataset.basis)));
     document.querySelectorAll(".seg button[data-amount]").forEach((b) => b.addEventListener("click", () => setAmountView(b.dataset.amount)));
+    document.querySelectorAll(".seg button[data-wish]").forEach((b) => b.addEventListener("click", () => setWishFilter(b.dataset.wish)));
     $("maskBtn").addEventListener("click", toggleMask);
     $("addAddition").addEventListener("click", () => { $("addList").insertAdjacentHTML("beforeend", pctRow()); renderNetHint(); });
     $("addDeduction").addEventListener("click", () => { $("dedList").insertAdjacentHTML("beforeend", pctRow()); renderNetHint(); });
