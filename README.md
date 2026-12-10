@@ -71,8 +71,14 @@ Aufgebote mit Zeitpunkt des letzten Portal-Abgleichs. Übernommen wird mit dense
 Schichtart und Satz aus den Einstellungen, RESERVE nie, bereits erfasste (zeitliche Überschneidung am selben Tag) gelten als „bereits erfasst“.
 Mehrfaches Übernehmen erzeugt keine Duplikate.
 
-Wird ein bereits erfasstes Aufgebot im Portal storniert, erscheint es als **storniert (Schicht prüfen)**.
-Die Schicht wird nicht automatisch gelöscht. Zuordnung: gleiche Zeit und Auftragsname am Anfang der Notiz.
+**Löschanfragen:** Wird ein Aufgebot im Portal storniert oder fehlt es im Abzug, sendet der Abgleich-Dienst keine Absage selbst,
+sondern legt eine Löschanfrage an (View `mis_v_open_request`). Sie erscheint hier mit **Löschen** und **Behalten**:
+
+- **Löschen** entfernt die passende Schicht (gleiche Zeit und Auftragsname am Anfang der Notiz) und gibt die Kalender-Absage frei; der Dienst verschickt sie beim nächsten Lauf.
+- **Behalten** lässt Schicht und Kalendertermin stehen; für denselben Termin kommt keine neue Anfrage.
+
+Ohne die Migration `20261211000000_mis_wish_yes_and_requests.sql` gilt die alte Anzeige: stornierte Aufgebote erscheinen als
+**storniert (Schicht prüfen)**, gelöscht wird nichts.
 
 Der Bereich erscheint nur, wenn die View existiert und dein Konto in `mis_reader` freigeschaltet ist; sonst bleibt alles wie bisher.
 

@@ -74,3 +74,21 @@ test("sameOrder: Notiz aus Aufgebot.noteOf", () => {
 test("split: leere oder fehlende Daten", () => {
   assert.deepEqual(P.split(null), { active: [], cancelled: [], seenAt: null });
 });
+
+test("planRequests: Loeschanfrage mit passender Schicht (Zeit + Auftrag), sortiert", () => {
+  const existing = [
+    { id: "s1", date: "2030-11-19", start: "15:45", end: "20:30", breakMinutes: 0, note: "GC - FC Luzern - Letzigrund | BASIC" },
+    { id: "s2", date: "2030-11-19", start: "15:45", end: "20:30", breakMinutes: 0, note: "Anderer Auftrag" },
+  ];
+  const res = P.planRequests([
+    { id: 2, reason: "nicht_mehr_gelistet", job_date: "2030-11-20", auftrag: "X", ort: "", start_hhmm: "10:00", end_hhmm: "12:00" },
+    { id: 1, reason: "storniert", job_date: "2030-11-19", auftrag: "GC - FC Luzern - Letzigrund", ort: "Badenerstrasse 500", start_hhmm: "15:45", end_hhmm: "20:30" },
+    { id: 3, reason: "storniert", job_date: "2030-11-21", auftrag: "Y", start_hhmm: null, end_hhmm: "12:00" },
+  ], existing, D.overlaps);
+  assert.deepEqual(res.map((r) => [r.id, r.match && r.match.id]), [[1, "s1"], [2, null]]);
+  assert.equal(res[0].entry.place, "Badenerstrasse 500");
+});
+
+test("planRequests: leere Daten", () => {
+  assert.deepEqual(P.planRequests(null, [], D.overlaps), []);
+});

@@ -545,6 +545,8 @@
   /* ---------- Aufgebote vom Portal (automatisch, via schichtbuch-sync) ---------- */
   const P = globalThis.Portal;
   let portalRows = null; // null = noch nicht geladen bzw. nicht verfuegbar
+  let requestRows = null; // offene Loeschanfragen; null = View fehlt / nicht freigeschaltet
+  const REASON_LABEL = { storniert: "im Portal storniert", nicht_mehr_gelistet: "im Portal nicht mehr aufgeführt" };
   let portalPlan = [];
   const PORTAL_LABEL = { ...STATUS_LABEL, cancelled: "storniert" };
   const PORTAL_CLASS = { ...STATUS_CLASS, cancelled: "warn" };
@@ -558,6 +560,12 @@
       portalRows = null;
       log.warn("Portal-Aufgebote nicht verfügbar", e);
     }
+    try {
+      requestRows = portalRows === null ? null : await P.loadRequests(client, D.todayISO());
+    } catch (e) {
+      requestRows = null; // Migration noch nicht eingespielt: alte Anzeige "storniert (Schicht prüfen)"
+      log.warn("Löschanfragen nicht verfügbar", e);
+    }
     renderPortal();
   }
 
@@ -566,8 +574,23 @@
     if (portalRows === null) { box.hidden = true; return; }
     box.hidden = false;
     const { active, cancelled, seenAt } = P.split(portalRows);
+    // Mit Loeschanfragen uebernimmt deren Liste die Stornos; ohne bleibt der Hinweis "storniert (Schicht prüfen)".
     portalPlan = A.plan(active, repo.shifts, repo.settings, D.overlaps)
-      .concat(P.planCancelled(cancelled, repo.shifts, D.overlaps));
+      .concat(requestRows === null ? P.planCancelled(cancelled, repo.shifts, D.overlaps) : []);
+    const requests = requestRows === null ? [] : P.planRequests(requestRows, repo.shifts, D.overlaps);
+    $("portalRequests").innerHTML = requests.length
+      ? '<p class="impsum" style="margin-top:0">Löschanfragen: Termin im Kalender und Schicht im Schichtbuch entfernen?</p>' +
+        requests.map((r) => {
+          const e = r.entry;
+          const what = r.match ? "Schicht " + r.match.start + "–" + r.match.end + " wird gelöscht" : "keine Schicht im Schichtbuch erfasst";
+          return '<div class="imp"><span class="t">' + esc(dayLabel(e.date) + " " + e.start + "–" + e.end) + "</span>" +
+            '<span class="badge warn">' + esc(r.reason === "storniert" ? "storniert" : "fehlt") + "</span>" +
+            '<span class="o">' + esc(e.order + (e.place ? " · " + e.place : "") + " · " + (REASON_LABEL[r.reason] || r.reason) + " · " + what) + "</span>" +
+            '<span class="o"><span class="btnrow" style="margin:6px 0 0">' +
+            '<button class="btn" type="button" data-req="' + esc(r.id) + '" data-act="keep">Behalten</button>' +
+            '<button class="btn primary" type="button" data-req="' + esc(r.id) + '" data-act="delete">Löschen</button></span></span></div>';
+        }).join("")
+      : "";
     const count = (st) => portalPlan.filter((p) => p.status === st).length;
     const nNew = count("new");
     $("portalInfo").textContent = seenAt
@@ -589,8 +612,9 @@
       }).join("");
     $("portalApply").hidden = nNew === 0;
     $("portalApply").textContent = nNew === 1 ? "1 Einsatz übernehmen" : nNew + " Einsätze übernehmen";
-    $("portalBadge").textContent = nNew ? String(nNew) : "";
-    $("portalBadge").hidden = !nNew;
+    const nBadge = nNew + requests.length;
+    $("portalBadge").textContent = nBadge ? String(nBadge) : "";
+    $("portalBadge").hidden = !nBadge;
   }
 
   function applyPortal() {
@@ -610,6 +634,32 @@
     renderPortal();
     toast(added === 1 ? "1 Einsatz übernommen." : added + " Einsätze übernommen.");
     syncNow();
+  }
+
+  /** Loeschanfrage entscheiden: Loeschen = Schicht entfernen + Kalender-Absage freigeben; Behalten = nichts aendern. */
+  async function decideRequest(btn) {
+    const id = Number(btn.dataset.req);
+    const approve = btn.dataset.act === "delete";
+    const req = P.planRequests(requestRows || [], repo.shifts, D.overlaps).find((r) => r.id === id);
+    if (!req || !client || !navigator.onLine) { toast("Keine Verbindung. Bitte später erneut versuchen."); return; }
+    if (approve && !confirm("Termin " + shortDate(req.entry.date) + " " + req.entry.start + "–" + req.entry.end +
+        (req.match ? " und die Schicht im Schichtbuch" : "") + " löschen?")) return;
+    document.querySelectorAll("#portalRequests button").forEach((b) => { b.disabled = true; });
+    try {
+      const status = await P.decide(client, id, approve);
+      if (approve && status === "approved" && req.match) repo.deleteShift(req.match.id);
+      toast(status === "approved" ? "Gelöscht. Die Kalender-Absage folgt beim nächsten Abgleich."
+        : status === "rejected" ? "Behalten. Es kommt keine neue Anfrage für diesen Termin."
+        : "Die Anfrage ist bereits erledigt (" + status + ").");
+      requestRows = (requestRows || []).filter((r) => r.id !== id);
+      renderAll();
+      renderPortal();
+      syncNow();
+    } catch (e) {
+      log.error("Löschanfrage nicht entschieden", e);
+      toast("Die Entscheidung konnte nicht gespeichert werden.");
+      renderPortal();
+    }
   }
 
   /* ---------- Einstellungen, Export, Import ---------- */
@@ -726,6 +776,7 @@
   function leaveApp() {
     user = null;
     portalRows = null;
+    requestRows = null;
     portalPlan = [];
     wishRows = null;
     showScreen("login");
@@ -805,6 +856,7 @@
     $("aufgebotPaste").addEventListener("click", pasteAufgebot);
     $("portalApply").addEventListener("click", applyPortal);
     $("portalRefresh").addEventListener("click", syncNow);
+    $("portalRequests").addEventListener("click", (e) => { const b = e.target.closest("button[data-req]"); if (b) decideRequest(b); });
     $("saveSettings").addEventListener("click", saveSettings);
     $("exportCsv").addEventListener("click", exportCsv);
     $("exportJson").addEventListener("click", exportJson);
