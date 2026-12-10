@@ -11,6 +11,12 @@
     error: (...a) => console.error("[schichtbuch]", ...a),
   };
   const $ = (id) => document.getElementById(id);
+  /** Event nur binden, wenn das Element existiert (alte index.html aus dem Cache darf den Start nicht abbrechen). */
+  const on = (id, ev, fn) => {
+    const el = $(id);
+    if (el) el.addEventListener(ev, fn);
+    else console.warn("[schichtbuch] Element fehlt:", id);
+  };
   const LEGACY_KEY = "schichtbuch.v1";
   const LEGACY_DONE = "schichtbuch.v1.migrated";
 
@@ -773,6 +779,18 @@
     showView("log");
     syncNow();
   }
+  /** Anmeldung war erfolgreich; ein Fehler beim Aufbau der Ansicht ist KEIN Login-Fehler. */
+  function startApp(u) {
+    try {
+      enterApp(u);
+    } catch (e) {
+      log.error("App-Start fehlgeschlagen", e);
+      user = null;
+      showScreen("login");
+      showErr("loginErr", "Angemeldet, aber die App konnte nicht starten (vermutlich halb geladenes Update). Bitte die Seite neu laden.");
+    }
+  }
+
   function leaveApp() {
     user = null;
     portalRows = null;
@@ -789,7 +807,7 @@
       const { data, error } = await client.auth.signInWithPassword({ email: $("lEmail").value.trim(), password: $("lPass").value });
       if (error) throw error;
       $("lPass").value = "";
-      enterApp(data.user);
+      startApp(data.user);
     } catch (e) {
       log.warn("Login fehlgeschlagen", e);
       showErr("loginErr", navigator.onLine ? "Anmeldung fehlgeschlagen. Bitte E-Mail und Passwort prüfen." : "Keine Verbindung. Für die Anmeldung wird Internet benötigt.");
@@ -818,8 +836,8 @@
       renderAll();
       showView(v);
     }));
-    $("prevMonth").addEventListener("click", () => { cursorStart = D.shiftPeriodStart(cursorPeriod().start, -1); renderLog(); });
-    $("nextMonth").addEventListener("click", () => { cursorStart = D.shiftPeriodStart(cursorPeriod().start, 1); renderLog(); });
+    on("prevMonth", "click", () => { cursorStart = D.shiftPeriodStart(cursorPeriod().start, -1); renderLog(); });
+    on("nextMonth", "click", () => { cursorStart = D.shiftPeriodStart(cursorPeriod().start, 1); renderLog(); });
     // Status (geplant -> geleistet) haengt von der Uhrzeit ab: offene Ansicht jede Minute neu zeichnen.
     setInterval(() => {
       if (!user || document.visibilityState !== "visible") return;
@@ -827,44 +845,44 @@
       renderWishlist();
       renderYears();
     }, 60000);
-    $("periodPdf").addEventListener("click", exportPeriodPdf);
-    $("yearPdf").addEventListener("click", exportYearPdf);
+    on("periodPdf", "click", exportPeriodPdf);
+    on("yearPdf", "click", exportYearPdf);
     document.querySelectorAll(".seg button[data-basis]").forEach((b) => b.addEventListener("click", () => setYearBasis(b.dataset.basis)));
     document.querySelectorAll(".seg button[data-amount]").forEach((b) => b.addEventListener("click", () => setAmountView(b.dataset.amount)));
     document.querySelectorAll(".seg button[data-wish]").forEach((b) => b.addEventListener("click", () => setWishFilter(b.dataset.wish)));
-    $("maskBtn").addEventListener("click", toggleMask);
-    $("addAddition").addEventListener("click", () => { $("addList").insertAdjacentHTML("beforeend", pctRow()); renderNetHint(); });
-    $("addDeduction").addEventListener("click", () => { $("dedList").insertAdjacentHTML("beforeend", pctRow()); renderNetHint(); });
+    on("maskBtn", "click", toggleMask);
+    on("addAddition", "click", () => { $("addList").insertAdjacentHTML("beforeend", pctRow()); renderNetHint(); });
+    on("addDeduction", "click", () => { $("dedList").insertAdjacentHTML("beforeend", pctRow()); renderNetHint(); });
     for (const id of ["addList", "dedList"]) {
       $(id).addEventListener("click", (e) => { if (e.target.closest(".pDel")) { e.target.closest(".pctrow").remove(); renderNetHint(); } });
       $(id).addEventListener("input", renderNetHint);
     }
-    $("logList").addEventListener("click", (e) => { const r = e.target.closest(".row"); if (r) openEdit(r.dataset.id); });
-    $("saveShift").addEventListener("click", saveShift);
-    $("deleteShift").addEventListener("click", deleteShift);
-    $("cancelEdit").addEventListener("click", () => { resetEntryForm(); showView("log"); });
-    $("fType").addEventListener("change", onTypeChange);
+    on("logList", "click", (e) => { const r = e.target.closest(".row"); if (r) openEdit(r.dataset.id); });
+    on("saveShift", "click", saveShift);
+    on("deleteShift", "click", deleteShift);
+    on("cancelEdit", "click", () => { resetEntryForm(); showView("log"); });
+    on("fType", "change", onTypeChange);
     ["fStart", "fEnd", "fBreak", "fRate"].forEach((id) => $(id).addEventListener("input", updatePreview));
-    $("typeList").addEventListener("click", (e) => { if (e.target.closest(".tDel")) e.target.closest(".typerow").remove(); });
-    $("addType").addEventListener("click", () => {
+    on("typeList", "click", (e) => { if (e.target.closest(".tDel")) e.target.closest(".typerow").remove(); });
+    on("addType", "click", () => {
       $("typeList").insertAdjacentHTML("beforeend", '<div class="typerow"><input class="tLabel" aria-label="Bezeichnung" maxlength="60" placeholder="Bezeichnung">' +
         '<input class="tRate" aria-label="Stundensatz" type="number" inputmode="decimal" min="0" step="0.05" placeholder="Satz">' +
         '<button type="button" class="iconbtn tDel" aria-label="Schichtart entfernen">×</button></div>');
     });
-    $("aufgebotCheck").addEventListener("click", checkAufgebot);
-    $("aufgebotApply").addEventListener("click", applyAufgebot);
-    $("aufgebotPaste").addEventListener("click", pasteAufgebot);
-    $("portalApply").addEventListener("click", applyPortal);
-    $("portalRefresh").addEventListener("click", syncNow);
-    $("portalRequests").addEventListener("click", (e) => { const b = e.target.closest("button[data-req]"); if (b) decideRequest(b); });
-    $("saveSettings").addEventListener("click", saveSettings);
-    $("exportCsv").addEventListener("click", exportCsv);
-    $("exportJson").addEventListener("click", exportJson);
-    $("importJson").addEventListener("click", () => $("importFile").click());
-    $("importFile").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importJson(f); });
-    $("loginForm").addEventListener("submit", onLogin);
-    $("logoutBtn").addEventListener("click", onLogout);
-    $("syncState").addEventListener("click", syncNow);
+    on("aufgebotCheck", "click", checkAufgebot);
+    on("aufgebotApply", "click", applyAufgebot);
+    on("aufgebotPaste", "click", pasteAufgebot);
+    on("portalApply", "click", applyPortal);
+    on("portalRefresh", "click", syncNow);
+    on("portalRequests", "click", (e) => { const b = e.target.closest("button[data-req]"); if (b) decideRequest(b); });
+    on("saveSettings", "click", saveSettings);
+    on("exportCsv", "click", exportCsv);
+    on("exportJson", "click", exportJson);
+    on("importJson", "click", () => $("importFile").click());
+    on("importFile", "change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importJson(f); });
+    on("loginForm", "submit", onLogin);
+    on("logoutBtn", "click", onLogout);
+    on("syncState", "click", syncNow);
     window.addEventListener("online", syncNow);
     window.addEventListener("offline", renderSyncState);
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNow(); });
@@ -879,11 +897,11 @@
       client = globalThis.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
       client.auth.onAuthStateChange((event, session) => {
         if (event === "SIGNED_OUT") leaveApp();
-        else if (session && session.user) setTimeout(() => enterApp(session.user), 0);
+        else if (session && session.user) setTimeout(() => startApp(session.user), 0);
       });
       const { data, error } = await client.auth.getSession();
       if (error) throw error;
-      if (data.session) enterApp(data.session.user);
+      if (data.session) startApp(data.session.user);
       else showScreen("login");
     } catch (e) {
       log.error("Initialisierung fehlgeschlagen", e);
